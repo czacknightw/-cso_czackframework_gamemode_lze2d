@@ -98,7 +98,7 @@ function Des.Sync.Exec.disconnect(self)
 end
 
 function Des.Sync.Exec.varisync(self, i)
-	load(self.value)()
+	
 end
 
 function Des.Sync.Exec.editmode(self)

@@ -1046,9 +1046,73 @@ function table.tostring(tbl)
 end
 
 function string.totable(str)
-    local func, err = load("return " .. str, "tbl_loader", "t", {})
-    if not func then error("Invalid table format: " .. err) end
-    return func()
+    if type(str) ~= "string" or str == "" then return {} end
+    local p, n = 1, #str
+    local function ws() p = str:match("^%s*()", p) end
+    local val
+    local function strp()
+        local q = str:byte(p); p = p + 1
+        local out = {}
+        while p <= n do
+            local c = str:byte(p); p = p + 1
+            if c == q then return table.concat(out) end
+            if c == 92 then
+                local e = str:byte(p)
+                if not e then error("unterminated escape") end
+                if e == 110 or e == 10 then out[#out + 1] = "\n"; p = p + 1
+                elseif e == 114 then out[#out + 1] = "\r"; p = p + 1
+                elseif e == 116 then out[#out + 1] = "\t"; p = p + 1
+                elseif e >= 48 and e <= 57 then
+                    local d = str:match("^%d%d?%d?", p)
+                    out[#out + 1] = string.char(tonumber(d)); p = p + #d
+                else
+                    out[#out + 1] = string.char(e); p = p + 1
+                end
+            else
+                out[#out + 1] = string.char(c)
+            end
+        end
+        error("unterminated string")
+    end
+    local function tblp()
+        p = p + 1
+        local t, idx = {}, 1
+        while true do
+            ws()
+            if str:byte(p) == 125 then p = p + 1; return t end
+            if str:byte(p) == 91 then
+                p = p + 1; local k = val(); ws(); p = p + 1; ws(); p = p + 1; t[k] = val()
+            else
+                local id, np = str:match("^([%a_][%w_]*)%s*=()", p)
+                if id then p = np; t[id] = val() else t[idx] = val(); idx = idx + 1 end
+            end
+            ws()
+            local s = str:byte(p)
+            if s == 44 or s == 59 then p = p + 1
+            elseif s == 125 then p = p + 1; return t
+            else error("expected ',' or '}'") end
+        end
+    end
+    val = function()
+        ws()
+        local c = str:byte(p)
+        if c == 123 then return tblp()
+        elseif c == 34 or c == 39 then return strp()
+        elseif str:sub(p, p + 3) == "true" and not str:sub(p + 4, p + 4):match("[%w_]") then p = p + 4; return true
+        elseif str:sub(p, p + 4) == "false" and not str:sub(p + 5, p + 5):match("[%w_]") then p = p + 5; return false
+        elseif str:sub(p, p + 2) == "nil" and not str:sub(p + 3, p + 3):match("[%w_]") then p = p + 3; return nil
+        else
+            local num = str:match("^%-?%d*%.?%d+[eE]?[%+%-]?%d*", p)
+            if num then p = p + #num; return tonumber(num) end
+            error("unexpected token")
+        end
+    end
+    local ok, res = pcall(val)
+    if not ok then
+        print("[Error] Invalid table string (length: " .. #str .. "): " .. tostring(res))
+        return {}
+    end
+    return res
 end
 
 --------------------------------------------------

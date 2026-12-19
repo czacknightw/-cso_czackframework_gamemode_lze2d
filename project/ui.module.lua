@@ -1042,9 +1042,21 @@ function Des.UI.LoadSetup(objname)
 		return false
 	end
 	
+	local function __FUNC_GET_NESTED_VALUE(root, path)
+		local current = root
+		for part in string.gmatch(path, "[^.]+") do
+			if current == nil then return nil end
+			current = current[part]
+		end
+		return current
+	end
+	
 	function __FUNC_UICREATE(setup, groupname, i)
-		local load_cmd = string.format("return Des.UI.%s.Create(Des.UI.%s)", setup.UIC, setup.UIC)
-		local uic = load(load_cmd)()
+		local uiClass = __FUNC_GET_NESTED_VALUE(Des.UI, setup.UIC)
+		if not uiClass or type(uiClass.Create) ~= "function" then
+			error("Unknown UI class: " .. tostring(setup.UIC))
+		end
+		local uic = uiClass:Create()
 		local arg = {}
 		
 		if type(setup.ARGS) == "table" then
